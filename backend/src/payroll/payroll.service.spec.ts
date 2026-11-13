@@ -103,6 +103,24 @@ describe('PayrollService & Late Deductions', () => {
       // 11.265.000 - 300.000 = 10.965.000
       expect(res.total).toBe(10965000);
     });
+
+    it('should apply custom allowance and custom bpjs when configured by HR', () => {
+      const empWithCustomBpjs = {
+        salary: {
+          baseSalary: 10000000,
+          allowance: 2500000,
+          overtimeRate: 50000,
+          bpjs: 200000,
+        },
+      };
+
+      const res = calculatePayrollBreakdown(empWithCustomBpjs, []);
+      expect(res.allowance).toBe(2500000);
+      expect(res.bpjs).toBe(200000);
+      // gross = 12.500.000, pph21 = (12.5jt - 4.5jt)*5% = 400.000, bpjs = 200.000 -> total = 11.900.000
+      expect(res.pph21).toBe(400000);
+      expect(res.total).toBe(11900000);
+    });
   });
 
   describe('findMyPeriodSlip', () => {
@@ -362,6 +380,57 @@ describe('PayrollService & Late Deductions', () => {
       expect(list[0].deductions).toBe(50000);
       expect(list[0].total).toBe(11215000);
       expect(prismaMock.payrollRecord.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('updatePayroll (Direct HR Slip Edit)', () => {
+    it('updates all payroll slip components, recalculates total, and preserves manual edits on approve', async () => {
+      const existingDraft = {
+        id: 'rec-edit-1',
+        employeeId: 'emp-1',
+        periodMonth: 10,
+        periodYear: 2026,
+        baseSalary: 10000000,
+        allowance: 2000000,
+        overtime: 0,
+        deductions: 100000,
+        bpjs: 360000,
+        pph21: 375000,
+        total: 11165000,
+        status: 'DRAFT',
+        employee: {
+          user: { name: 'Budi' },
+          salary: { baseSalary: 10000000, allowance: 2000000, overtimeRate: 50000 },
+        },
+      };
+
+      prismaMock.payrollRecord.findUnique.mockResolvedValue(existingDraft);
+      prismaMock.payrollRecord.update.mockImplementation((args) =>
+        Promise.resolve({ ...existingDraft, ...args.data }),
+      );
+
+      const edited = await service.updatePayroll('rec-edit-1', {
+        baseSalary: 11000000,
+        allowance: 2500000,
+        overtime: 300000,
+        bpjs: 405000,
+        lateDeduction: 100000,
+        alphaDeduction: 50000,
+        pph21: 420000,
+      });
+
+      // gross = 11.000.000 + 2.500.000 + 300.000 = 13.800.000
+      // deductions = 100.000 + 50.000 = 150.000
+      // totalOut = 150.000 + 405.000 + 420.000 = 975.000
+      // total = 13.800.000 - 975.000 = 12.825.000
+      expect(edited.baseSalary).toBe(11000000);
+      expect(edited.allowance).toBe(2500000);
+      expect(edited.overtime).toBe(300000);
+      expect(edited.bpjs).toBe(405000);
+      expect(edited.deductions).toBe(150000);
+      expect(edited.pph21).toBe(420000);
+      expect(edited.total).toBe(12825000);
+      expect(edited.revisionNote).toBe('Disesuaikan oleh HR');
     });
   });
 });

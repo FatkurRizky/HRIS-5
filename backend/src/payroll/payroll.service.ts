@@ -10,6 +10,7 @@ import { ActivityLogService } from '../activity-log/activity-log.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { GeneratePayrollDto } from './dto/generate-payroll.dto.js';
 import { RevisePayrollDto } from './dto/revise-payroll.dto.js';
+import { UpdatePayrollDto } from './dto/update-payroll.dto.js';
 import {
   buildPayslipFilename,
   calculatePayrollBreakdown,
@@ -20,10 +21,13 @@ import {
 } from './payroll-calculator.js';
 import { buildPayslipPdfBuffer } from './pdf-builder.js';
 
+const HR_MANUAL_EDIT_NOTE = 'Disesuaikan oleh HR';
+
 interface PayrollActorContext {
   id?: string;
   email?: string;
   suppressLog?: boolean;
+  preserveManualEdits?: boolean;
 }
 
 @Injectable()
@@ -69,11 +73,13 @@ export class PayrollService {
         include: { employee: { include: EMPLOYEE_PAYROLL_INCLUDE } },
       });
 
-      // Jangan timpa record yang sudah APPROVED atau PAID
+      // Jangan timpa record yang sudah APPROVED, PAID, atau sedang diedit manual saat approvePeriod
       if (
         existingRecord &&
         (existingRecord.status === 'APPROVED' ||
-          existingRecord.status === 'PAID')
+          existingRecord.status === 'PAID' ||
+          (actor?.preserveManualEdits &&
+            existingRecord.revisionNote === HR_MANUAL_EDIT_NOTE))
       ) {
         results.push({
           ...existingRecord,
@@ -94,6 +100,7 @@ export class PayrollService {
         bpjs: calc.bpjs,
         pph21: calc.pph21,
         total: calc.total,
+        revisionNote: null,
         status: (existingRecord?.status ?? 'DRAFT') as 'DRAFT' | 'APPROVED',
       };
 
@@ -139,8 +146,11 @@ export class PayrollService {
   async approvePeriod(dto: GeneratePayrollDto, actor?: PayrollActorContext) {
     const { month, year, periodLabel } = normalizePeriod(dto.month, dto.year);
 
-    // Hitung ulang payroll periode agar potongan keterlambatan & lembur terkini langsung tercatat
-    await this.generatePayroll({ month, year }, { suppressLog: true });
+    // Hitung ulang payroll periode agar potongan keterlambatan & lembur terkini langsung tercatat (tanpa menimpa editan manual HR)
+    await this.generatePayroll(
+      { month, year },
+      { suppressLog: true, preserveManualEdits: true },
+    );
 
     const updated = await this.prisma.payrollRecord.updateMany({
       where: { periodMonth: month, periodYear: year, status: 'DRAFT' },
@@ -168,6 +178,7 @@ export class PayrollService {
     record: {
       id: string;
       status: string;
+      revisionNote?: string | null;
       baseSalary?: number;
       allowance?: number;
       deductions: number;
@@ -178,20 +189,22 @@ export class PayrollService {
     },
     calc: ReturnType<typeof calculatePayrollBreakdown>,
   ) {
-    const isDraft = record.status === 'DRAFT';
+    const isAutoDraft =
+      record.status === 'DRAFT' &&
+      record.revisionNote !== HR_MANUAL_EDIT_NOTE;
     const currentBaseSalary = record.baseSalary ?? calc.baseSalary;
     const currentAllowance = record.allowance ?? calc.allowance;
 
-    const baseSalary = isDraft ? calc.baseSalary : currentBaseSalary;
-    const allowance = isDraft ? calc.allowance : currentAllowance;
-    const deductions = isDraft ? calc.deductions : record.deductions;
-    const total = isDraft ? calc.total : record.total;
-    const overtime = isDraft ? calc.overtime : record.overtime;
-    const bpjs = isDraft ? calc.bpjs : record.bpjs;
-    const pph21 = isDraft ? calc.pph21 : record.pph21;
+    const baseSalary = isAutoDraft ? calc.baseSalary : currentBaseSalary;
+    const allowance = isAutoDraft ? calc.allowance : currentAllowance;
+    const deductions = isAutoDraft ? calc.deductions : record.deductions;
+    const total = isAutoDraft ? calc.total : record.total;
+    const overtime = isAutoDraft ? calc.overtime : record.overtime;
+    const bpjs = isAutoDraft ? calc.bpjs : record.bpjs;
+    const pph21 = isAutoDraft ? calc.pph21 : record.pph21;
 
     if (
-      isDraft &&
+      isAutoDraft &&
       (currentBaseSalary !== calc.baseSalary ||
         currentAllowance !== calc.allowance ||
         record.deductions !== calc.deductions ||
@@ -232,6 +245,7 @@ export class PayrollService {
       periodMonth: number;
       periodYear: number;
       status: string;
+      revisionNote?: string | null;
       baseSalary?: number;
       allowance?: number;
       deductions: number;
@@ -256,14 +270,20 @@ export class PayrollService {
     const calc = calculatePayrollBreakdown(record.employee, attendances);
     const synced = await this.syncDraftRecordIfNeeded(record, calc);
 
+    const isManuallyEdited = record.revisionNote === HR_MANUAL_EDIT_NOTE;
+    const syncedLateDeduction = isManuallyEdited
+      ? record.deductions
+      : calc.lateDeduction;
+    const syncedAlphaDeduction = isManuallyEdited ? 0 : calc.alphaDeduction;
+
     return {
       ...record,
       ...synced,
       overtimeHours: calc.overtimeHours,
       lateCount: calc.lateCount,
-      lateDeduction: calc.lateDeduction,
+      lateDeduction: syncedLateDeduction,
       alphaCount: calc.alphaCount,
-      alphaDeduction: calc.alphaDeduction,
+      alphaDeduction: syncedAlphaDeduction,
     };
   }
 
@@ -471,6 +491,21 @@ export class PayrollService {
       throw new BadRequestException(paidErrorMsg);
     }
 
+    if (record.revisionNote === HR_MANUAL_EDIT_NOTE) {
+      return {
+        record,
+        calcPayload: {
+          baseSalary: record.baseSalary,
+          allowance: record.allowance,
+          overtime: record.overtime,
+          deductions: record.deductions,
+          bpjs: record.bpjs,
+          pph21: record.pph21,
+          total: record.total,
+        },
+      };
+    }
+
     const { startDate, endDate } = normalizePeriod(
       record.periodMonth,
       record.periodYear,
@@ -496,6 +531,99 @@ export class PayrollService {
         total: calc.total,
       },
     };
+  }
+
+  async updatePayroll(
+    id: string,
+    dto: UpdatePayrollDto,
+    actor?: PayrollActorContext,
+  ) {
+    const record = await this.prisma.payrollRecord.findUnique({
+      where: { id },
+      include: {
+        employee: {
+          include: { ...EMPLOYEE_PAYROLL_INCLUDE, salary: true },
+        },
+      },
+    });
+
+    if (!record) {
+      throw new NotFoundException('Data payroll tidak ditemukan');
+    }
+    if (record.status === 'PAID') {
+      throw new BadRequestException(
+        'Payroll yang sudah dicairkan (PAID) tidak dapat diedit',
+      );
+    }
+
+    const baseSalary = Math.max(0, dto.baseSalary ?? record.baseSalary);
+    const allowance = Math.max(0, dto.allowance ?? record.allowance);
+    const overtime = Math.max(0, dto.overtime ?? record.overtime);
+    const bpjs = Math.max(0, dto.bpjs ?? record.bpjs);
+    const deductions =
+      dto.deductions !== undefined
+        ? Math.max(0, dto.deductions)
+        : dto.lateDeduction !== undefined || dto.alphaDeduction !== undefined
+          ? Math.max(0, (dto.lateDeduction ?? 0) + (dto.alphaDeduction ?? 0))
+          : record.deductions;
+    const pph21 = Math.max(0, dto.pph21 ?? record.pph21);
+    const total = Math.max(
+      0,
+      baseSalary + allowance + overtime - (deductions + bpjs + pph21),
+    );
+
+    if (this.prisma.salary?.upsert) {
+      await this.prisma.salary.upsert({
+        where: { employeeId: record.employeeId },
+        update: {
+          baseSalary,
+          allowance,
+          bpjs,
+          ...(dto.overtimeRate !== undefined
+            ? { overtimeRate: dto.overtimeRate }
+            : {}),
+        },
+        create: {
+          employeeId: record.employeeId,
+          baseSalary,
+          allowance,
+          bpjs,
+          overtimeRate: dto.overtimeRate ?? 0,
+        },
+      });
+    }
+
+    const updated = await this.prisma.payrollRecord.update({
+      where: { id },
+      data: {
+        baseSalary,
+        allowance,
+        overtime,
+        deductions,
+        bpjs,
+        pph21,
+        total,
+        revisionNote: HR_MANUAL_EDIT_NOTE,
+      },
+      include: {
+        employee: {
+          include: { ...EMPLOYEE_PAYROLL_INCLUDE, salary: true },
+        },
+      },
+    });
+
+    const empName = record.employee?.user?.name;
+    await this.activityLog?.record({
+      actorUserId: actor?.id ?? null,
+      actorEmail: actor?.email ?? 'sistem',
+      action: empName
+        ? `Memperbarui komponen slip payroll untuk ${empName}`
+        : 'Memperbarui komponen slip payroll',
+      category: 'PAYROLL',
+      level: 'INFO',
+    });
+
+    return updated;
   }
 
   async approve(id: string, actor?: PayrollActorContext) {

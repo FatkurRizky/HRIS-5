@@ -40,6 +40,7 @@ export interface EmployeeSalarySource {
     baseSalary: number;
     allowance: number;
     overtimeRate: number;
+    bpjs?: number | null;
   } | null;
 }
 
@@ -92,7 +93,11 @@ export function calculatePayrollBreakdown(
     alphaCount * Math.round(baseSalary / WORK_DAYS_PER_MONTH);
   const deductions = lateDeduction + alphaDeduction;
 
-  const bpjs = Math.round((baseSalary + allowance) * BPJS_EMPLOYEE_RATE);
+  const defaultBpjs = Math.round((baseSalary + allowance) * BPJS_EMPLOYEE_RATE);
+  const bpjs =
+    emp.salary?.bpjs !== undefined && emp.salary?.bpjs !== null
+      ? Math.max(0, emp.salary.bpjs)
+      : defaultBpjs;
   const grossIncome = baseSalary + allowance + overtime;
   const taxableIncome = Math.max(0, grossIncome - MONTHLY_PTKP);
   const pph21 = Math.round(taxableIncome * PPH21_RATE);

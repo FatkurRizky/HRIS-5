@@ -40,3 +40,8 @@ Thumbs.db
 !.vscode/extensions.json
 *.swp
 *.swo
+
+# AI / Local Agent Files
+.claude/
+.sapper/
+AGENTS.md

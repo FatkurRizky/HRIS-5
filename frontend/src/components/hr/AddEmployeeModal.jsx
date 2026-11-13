@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import api from '../../lib/api'
 import {
   buildEmployeeViewFromForm,
+  calculateDefaultBpjs,
   getValidManagerCandidates,
   isLocalEmployeeId,
 } from '../../lib/employeeUtils'
@@ -32,10 +33,13 @@ const INITIAL_FORM = {
   role: 'EMPLOYEE',
   baseSalary: 10000000,
   allowance: 2000000,
+  bpjs: 360000,
 }
 
 function mapEmployeeToForm(emp) {
   if (!emp) return INITIAL_FORM
+  const baseSalary = emp.baseSalary ?? 10000000
+  const allowance = emp.allowance ?? 2000000
   return {
     name: emp.name || '',
     email: emp.email || '',
@@ -58,8 +62,9 @@ function mapEmployeeToForm(emp) {
       ? String(emp.contractEndDate).slice(0, 10)
       : '',
     role: emp.userRole || 'EMPLOYEE',
-    baseSalary: emp.baseSalary ?? 10000000,
-    allowance: emp.allowance ?? 2000000,
+    baseSalary,
+    allowance,
+    bpjs: emp.bpjs ?? calculateDefaultBpjs(baseSalary, allowance),
   }
 }
 
@@ -191,6 +196,10 @@ export default function AddEmployeeModal({
           : {}),
         baseSalary: Number(form.baseSalary) || 10000000,
         allowance: Number(form.allowance) || 0,
+        bpjs:
+          form.bpjs !== '' && form.bpjs !== null && form.bpjs !== undefined
+            ? Math.max(0, Number(form.bpjs) || 0)
+            : calculateDefaultBpjs(form.baseSalary, form.allowance),
       }
 
       if (isEdit) {
@@ -565,8 +574,8 @@ export default function AddEmployeeModal({
             </div>
           </div>
 
-          {/* Master Gaji */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          {/* Master Gaji, Tunjangan & BPJS */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             <div>
               <label className="font-bold text-stone-700 block mb-1">
                 Gaji Pokok (Rp)
@@ -593,6 +602,36 @@ export default function AddEmployeeModal({
                 onChange={(e) =>
                   setForm({ ...form, allowance: e.target.value })
                 }
+                className="w-full bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2.5 text-stone-900 outline-none focus:border-[#0f3832]"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between gap-1 mb-1">
+                <label className="font-bold text-stone-700">
+                  Potongan BPJS (Rp)
+                </label>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setForm((prev) => ({
+                      ...prev,
+                      bpjs: calculateDefaultBpjs(
+                        prev.baseSalary,
+                        prev.allowance
+                      ),
+                    }))
+                  }
+                  className="text-[10px] font-bold text-[#0f3832] hover:underline cursor-pointer"
+                >
+                  Otomatis 3%
+                </button>
+              </div>
+              <input
+                type="number"
+                min="0"
+                value={form.bpjs}
+                onChange={(e) => setForm({ ...form, bpjs: e.target.value })}
                 className="w-full bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2.5 text-stone-900 outline-none focus:border-[#0f3832]"
               />
             </div>

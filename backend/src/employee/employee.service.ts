@@ -289,6 +289,7 @@ export class EmployeeService {
             baseSalary: dto.baseSalary,
             allowance: dto.allowance ?? 0,
             overtimeRate: dto.overtimeRate ?? 0,
+            bpjs: dto.bpjs ?? null,
           },
         });
       }
@@ -369,7 +370,8 @@ export class EmployeeService {
       if (
         dto.baseSalary !== undefined ||
         dto.allowance !== undefined ||
-        dto.overtimeRate !== undefined
+        dto.overtimeRate !== undefined ||
+        dto.bpjs !== undefined
       ) {
         await tx.salary.upsert({
           where: { employeeId: id },
@@ -383,12 +385,14 @@ export class EmployeeService {
             ...(dto.overtimeRate !== undefined
               ? { overtimeRate: dto.overtimeRate }
               : {}),
+            ...(dto.bpjs !== undefined ? { bpjs: dto.bpjs } : {}),
           },
           create: {
             employeeId: id,
             baseSalary: dto.baseSalary ?? 10000000,
             allowance: dto.allowance ?? 0,
             overtimeRate: dto.overtimeRate ?? 0,
+            bpjs: dto.bpjs ?? null,
           },
         });
       }

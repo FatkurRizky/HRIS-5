@@ -1,3 +1,5 @@
+import { ROLE_OPTIONS } from '../../lib/adminUtils'
+
 /**
  * Tab 2 Portal SuperAdmin: Manajemen pengguna & peran RBAC (Page 15 desain_UI.pdf).
  */
@@ -6,6 +8,7 @@ export default function AdminPenggunaTab({
   setSearchQuery,
   filteredUsers,
   onToggleUserStatus,
+  onChangeUserRole,
 }) {
   return (
     <div className="bg-[#111827] border border-gray-800 rounded-2xl overflow-hidden shadow-xs">
@@ -35,9 +38,27 @@ export default function AdminPenggunaTab({
               <td className="py-3 px-5 font-bold text-white">{u.name}</td>
               <td className="py-3 px-4 text-stone-400">{u.email}</td>
               <td className="py-3 px-4">
-                <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-purple-950/60 text-purple-300 border border-purple-800">
-                  {u.role}
-                </span>
+                {onChangeUserRole ? (
+                  <select
+                    value={u.role}
+                    onChange={(e) => onChangeUserRole(u, e.target.value)}
+                    className="px-2 py-1 rounded-md text-[11px] font-bold bg-purple-950/60 text-purple-300 border border-purple-800 outline-none cursor-pointer"
+                  >
+                    {ROLE_OPTIONS.map((opt) => (
+                      <option
+                        key={opt.value}
+                        value={opt.label}
+                        className="bg-gray-900 text-white"
+                      >
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-purple-950/60 text-purple-300 border border-purple-800">
+                    {u.role}
+                  </span>
+                )}
               </td>
               <td className="py-3 px-4">
                 <span
@@ -50,7 +71,7 @@ export default function AdminPenggunaTab({
               </td>
               <td className="py-3 px-5 text-right">
                 <button
-                  onClick={() => onToggleUserStatus(u.email)}
+                  onClick={() => onToggleUserStatus(u)}
                   className={`text-xs font-bold hover:underline cursor-pointer ${
                     u.active
                       ? 'text-stone-400 hover:text-rose-400'

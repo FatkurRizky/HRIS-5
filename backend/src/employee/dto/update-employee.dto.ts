@@ -93,4 +93,9 @@ export class UpdateEmployeeDto {
   @IsInt()
   @Min(0)
   overtimeRate?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  bpjs?: number | null;
 }

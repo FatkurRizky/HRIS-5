@@ -21,8 +21,8 @@ function getStatusPill(status) {
 }
 
 /**
- * Tab 5 Portal HR: Master Gaji Karyawan, Kalkulasi Payroll Otomatis,
- * Approval Payroll (Individual & Batch), Revisi, serta Unduh Slip Gaji Digital (PDF).
+ * Tab 5 Portal HR: Master Gaji Karyawan, Edit Komponen Payroll Langsung (Slip Editor),
+ * Kalkulasi Payroll Otomatis, Approval Payroll, Revisi, serta Unduh Slip Gaji Digital (PDF).
  */
 export default function HRPayrollTab({
   ensureToken,
@@ -39,12 +39,16 @@ export default function HRPayrollTab({
   const [actionLoading, setActionLoading] = useState(false)
   const [downloadingPdf, setDownloadingPdf] = useState(false)
 
-  // State Pengelolaan Master Gaji per Karyawan (PUT /salaries/:employeeId)
-  const [isEditingSalary, setIsEditingSalary] = useState(false)
-  const [salaryForm, setSalaryForm] = useState({
+  // State Edit Payroll langsung pada Rincian Slip Gaji (PATCH /payroll/:id)
+  const [isEditingPayroll, setIsEditingPayroll] = useState(false)
+  const [payrollForm, setPayrollForm] = useState({
     baseSalary: 10000000,
     allowance: 2000000,
-    overtimeRate: 0,
+    overtime: 0,
+    bpjs: 360000,
+    lateDeduction: 0,
+    alphaDeduction: 0,
+    pph21: 375000,
   })
 
   const loadPeriodPayroll = useCallback(async () => {
@@ -95,36 +99,58 @@ export default function HRPayrollTab({
     }
   }
 
-  const openMasterSalaryEditor = (rec) => {
+  const openPayrollEditor = (rec) => {
     if (!rec) return
-    setSalaryForm({
-      baseSalary: rec.baseSalary ?? 10000000,
-      allowance: rec.allowance ?? 2000000,
-      overtimeRate: rec.employee?.salary?.overtimeRate ?? 0,
+    const base = rec.baseSalary ?? 10000000
+    const allow = rec.allowance ?? 2000000
+    const defaultBpjs = Math.round((Number(base) + Number(allow)) * 0.03)
+    const lateDed = rec.lateDeduction ?? rec.deductions ?? 0
+    const alphaDed = rec.alphaDeduction ?? 0
+    setPayrollForm({
+      baseSalary: base,
+      allowance: allow,
+      overtime: rec.overtime ?? 0,
+      bpjs: rec.bpjs ?? rec.employee?.salary?.bpjs ?? defaultBpjs,
+      lateDeduction: lateDed,
+      alphaDeduction: alphaDed,
+      pph21: rec.pph21 ?? 0,
     })
-    setIsEditingSalary(true)
+    setIsEditingPayroll(true)
   }
 
-  const handleSaveMasterSalary = (e) => {
-    e.preventDefault()
-    if (!selectedRecord?.employeeId) return
+  const handleSavePayrollEdit = () => {
+    if (!selectedRecord?.id) return
     return runPayrollAction(async () => {
-      await api.put(`/salaries/${selectedRecord.employeeId}`, {
-        baseSalary: Number(salaryForm.baseSalary) || 0,
-        allowance: Number(salaryForm.allowance) || 0,
-        overtimeRate: Number(salaryForm.overtimeRate) || 0,
+      const baseSalary = Math.max(0, Number(payrollForm.baseSalary) || 0)
+      const allowance = Math.max(0, Number(payrollForm.allowance) || 0)
+      const overtime = Math.max(0, Number(payrollForm.overtime) || 0)
+      const bpjs = Math.max(0, Number(payrollForm.bpjs) || 0)
+      const lateDeduction = Math.max(0, Number(payrollForm.lateDeduction) || 0)
+      const alphaDeduction = Math.max(
+        0,
+        Number(payrollForm.alphaDeduction) || 0
+      )
+      const deductions = lateDeduction + alphaDeduction
+      const pph21 = Math.max(0, Number(payrollForm.pph21) || 0)
+
+      await api.patch(`/payroll/${selectedRecord.id}`, {
+        baseSalary,
+        allowance,
+        overtime,
+        bpjs,
+        lateDeduction,
+        alphaDeduction,
+        deductions,
+        pph21,
       })
-      await api.post('/payroll/generate', {
-        month: period.month,
-        year: period.year,
-      })
+
       await Promise.all([loadPeriodPayroll(), onRefreshEmployees?.()])
-      setIsEditingSalary(false)
+      setIsEditingPayroll(false)
       showToast(
         'success',
-        `Master gaji ${selectedRecord.employee?.user?.name || 'karyawan'} berhasil diperbarui & dihitung ulang!`
+        `Payroll ${selectedRecord.employee?.user?.name || 'karyawan'} berhasil diperbarui!`
       )
-    }, 'Gagal menyimpan komponen master gaji.')
+    }, 'Gagal menyimpan perubahan payroll.')
   }
 
   const handleRecalculate = () =>
@@ -138,6 +164,7 @@ export default function HRPayrollTab({
       if (list.length > 0 && !list.some((r) => r.id === selectedId)) {
         setSelectedId(list[0].id)
       }
+      setIsEditingPayroll(false)
       showToast(
         'success',
         res.data?.message || 'Kalkulasi payroll berhasil diperbarui!'
@@ -152,6 +179,7 @@ export default function HRPayrollTab({
       })
       const list = Array.isArray(res.data?.records) ? res.data.records : []
       if (list.length > 0) setRecords(list)
+      setIsEditingPayroll(false)
       showToast(
         'success',
         res.data?.message || 'Batch payroll berhasil disetujui HR!'
@@ -163,6 +191,7 @@ export default function HRPayrollTab({
     return runPayrollAction(async () => {
       await api.patch(`/payroll/${record.id}/approve`)
       await loadPeriodPayroll()
+      setIsEditingPayroll(false)
       showToast(
         'success',
         `Slip gaji ${record.employee?.user?.name || 'karyawan'} berhasil disetujui HR!`
@@ -192,6 +221,7 @@ export default function HRPayrollTab({
       }
       await api.patch(`/payroll/${record.id}/mark-paid`)
       await loadPeriodPayroll()
+      setIsEditingPayroll(false)
       showToast(
         'success',
         `Slip gaji ${record.employee?.user?.name || 'karyawan'} ditandai telah dicairkan!`
@@ -243,8 +273,8 @@ export default function HRPayrollTab({
             Payroll {MONTH_NAMES[period.month - 1]} {period.year}
           </h2>
           <p className="text-xs text-stone-500 mt-1">
-            Master gaji karyawan, kalkulasi otomatis, persetujuan payroll, dan
-            slip gaji digital (PDF)
+            Edit komponen payroll langsung pada slip gaji, kalkulasi otomatis,
+            persetujuan HR, dan unduh PDF
           </p>
         </div>
 
@@ -329,8 +359,8 @@ export default function HRPayrollTab({
             <thead className="bg-stone-50 text-stone-500 font-semibold uppercase tracking-wider text-[11px] border-b border-stone-200">
               <tr>
                 <th className="py-3 px-4">Karyawan</th>
-                <th className="py-3 px-4">Pendapatan</th>
-                <th className="py-3 px-4">Potongan</th>
+                <th className="py-3 px-4">Tunjangan</th>
+                <th className="py-3 px-4">BPJS</th>
                 <th className="py-3 px-4">Diterima</th>
                 <th className="py-3 px-4">Status</th>
               </tr>
@@ -351,12 +381,6 @@ export default function HRPayrollTab({
               ) : (
                 records.map((rec, idx) => {
                   const empName = rec.employee?.user?.name || 'Karyawan'
-                  const gross =
-                    (rec.baseSalary || 0) +
-                    (rec.allowance || 0) +
-                    (rec.overtime || 0)
-                  const totalOut =
-                    (rec.deductions || 0) + (rec.bpjs || 0) + (rec.pph21 || 0)
                   const pill = getStatusPill(rec.status)
                   const isSelected = selectedRecord?.id === rec.id
 
@@ -365,7 +389,7 @@ export default function HRPayrollTab({
                       key={rec.id}
                       onClick={() => {
                         setSelectedId(rec.id)
-                        setIsEditingSalary(false)
+                        setIsEditingPayroll(false)
                       }}
                       className={`cursor-pointer transition ${
                         isSelected ? 'bg-[#f3f7f4]' : 'hover:bg-stone-50'
@@ -382,25 +406,41 @@ export default function HRPayrollTab({
                             {empName}
                           </div>
                           <div className="text-[11px] text-stone-500">
-                            {rec.employee?.position?.name || 'Staff'}
+                            {rec.employee?.position?.name || 'Staff'} · Pokok{' '}
+                            {formatRupiah(rec.baseSalary || 0)}
                           </div>
                         </div>
                       </td>
-                      <td className="py-3 px-4 text-stone-700">
-                        {formatRupiah(gross)}
+                      <td className="py-3 px-4 text-stone-700 font-medium">
+                        {formatRupiah(rec.allowance || 0)}
                       </td>
-                      <td className="py-3 px-4 text-[#c44d27]">
-                        − {formatRupiah(totalOut)}
+                      <td className="py-3 px-4 text-[#c44d27] font-medium">
+                        − {formatRupiah(rec.bpjs || 0)}
                       </td>
                       <td className="py-3 px-4 font-bold text-stone-900">
                         {formatRupiah(rec.total)}
                       </td>
                       <td className="py-3 px-4">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${pill.cls}`}
-                        >
-                          {pill.label}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${pill.cls}`}
+                          >
+                            {pill.label}
+                          </span>
+                          {rec.status !== 'PAID' && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                setSelectedId(rec.id)
+                                openPayrollEditor(rec)
+                              }}
+                              className="text-[11px] font-bold text-[#285a84] hover:underline cursor-pointer"
+                            >
+                              Edit
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   )
@@ -410,7 +450,7 @@ export default function HRPayrollTab({
           </table>
         </div>
 
-        {/* Slip Gaji Preview & Master Gaji Editor (Right Side) */}
+        {/* Slip Gaji Preview & Inline Payroll Editor (Right Side) */}
         <div className="bg-white rounded-2xl p-6 border border-stone-200 shadow-xs space-y-4">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <h3 className="text-sm font-bold text-stone-900">
@@ -418,19 +458,6 @@ export default function HRPayrollTab({
             </h3>
             {selectedRecord && (
               <div className="flex items-center gap-2 flex-wrap">
-                {selectedRecord.status !== 'PAID' && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      isEditingSalary
-                        ? setIsEditingSalary(false)
-                        : openMasterSalaryEditor(selectedRecord)
-                    }
-                    className="text-[11px] font-bold text-[#285a84] hover:underline cursor-pointer"
-                  >
-                    {isEditingSalary ? 'Tutup Master Gaji' : 'Atur Master Gaji'}
-                  </button>
-                )}
                 {selectedRecord.status === 'DRAFT' && (
                   <button
                     type="button"
@@ -466,79 +493,6 @@ export default function HRPayrollTab({
             )}
           </div>
 
-          {/* Form Master Gaji per Karyawan */}
-          {selectedRecord && isEditingSalary && (
-            <form
-              onSubmit={handleSaveMasterSalary}
-              className="p-3.5 rounded-xl bg-[#f8f7f3] border border-stone-200 space-y-2.5 text-xs"
-            >
-              <div className="font-bold text-stone-800">
-                Master Gaji: {selectedRecord.employee?.user?.name}
-              </div>
-              <div>
-                <label className="text-[11px] font-semibold text-stone-600 block mb-1">
-                  Gaji Pokok (Rp)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  value={salaryForm.baseSalary}
-                  onChange={(e) =>
-                    setSalaryForm({ ...salaryForm, baseSalary: e.target.value })
-                  }
-                  className="w-full bg-white border border-stone-200 rounded-lg px-3 py-1.5 text-stone-900 outline-none"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-semibold text-stone-600 block mb-1">
-                  Tunjangan Tetap (Rp)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  value={salaryForm.allowance}
-                  onChange={(e) =>
-                    setSalaryForm({ ...salaryForm, allowance: e.target.value })
-                  }
-                  className="w-full bg-white border border-stone-200 rounded-lg px-3 py-1.5 text-stone-900 outline-none"
-                />
-              </div>
-              <div>
-                <label className="text-[11px] font-semibold text-stone-600 block mb-1">
-                  Tarif Lembur / Jam (Rp, 0 = otomatis 1/173 gaji pokok)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  value={salaryForm.overtimeRate}
-                  onChange={(e) =>
-                    setSalaryForm({
-                      ...salaryForm,
-                      overtimeRate: e.target.value,
-                    })
-                  }
-                  className="w-full bg-white border border-stone-200 rounded-lg px-3 py-1.5 text-stone-900 outline-none"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setIsEditingSalary(false)}
-                  className="px-3 py-1.5 rounded-lg border border-stone-200 bg-white text-stone-600 font-semibold cursor-pointer"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={actionLoading}
-                  className="px-3.5 py-1.5 rounded-lg bg-[#0f3832] hover:bg-[#14473f] text-white font-bold cursor-pointer disabled:opacity-50"
-                >
-                  Simpan Master Gaji
-                </button>
-              </div>
-            </form>
-          )}
-
           {selectedRecord ? (
             <PayslipCard
               employeeName={selectedRecord.employee?.user?.name}
@@ -563,6 +517,13 @@ export default function HRPayrollTab({
               downloadingPdf={downloadingPdf}
               onDownloadPdf={() => handleDownloadPdf(selectedRecord)}
               dashed={false}
+              isEditing={isEditingPayroll}
+              editForm={payrollForm}
+              onEditFormChange={setPayrollForm}
+              onStartEdit={() => openPayrollEditor(selectedRecord)}
+              onCancelEdit={() => setIsEditingPayroll(false)}
+              onSaveEdit={handleSavePayrollEdit}
+              savingEdit={actionLoading}
             />
           ) : (
             <p className="text-xs text-stone-400 py-8 text-center">

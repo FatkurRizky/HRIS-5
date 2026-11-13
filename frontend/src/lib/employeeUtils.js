@@ -102,7 +102,21 @@ export function isLocalEmployeeId(id) {
   return Boolean(id && String(id).startsWith('emp-'))
 }
 
+export function calculateDefaultBpjs(baseSalary, allowance) {
+  const base = Math.max(0, Number(baseSalary) || 0)
+  const allow = Math.max(0, Number(allowance) || 0)
+  return Math.round((base + allow) * 0.03)
+}
+
 export function mapApiEmployeeToView(emp, idx = 0) {
+  const baseSalary =
+    emp.salary?.baseSalary ?? emp.position?.baseSalary ?? 10000000
+  const allowance = emp.salary?.allowance ?? 2000000
+  const bpjs =
+    emp.salary?.bpjs !== undefined && emp.salary?.bpjs !== null
+      ? emp.salary.bpjs
+      : calculateDefaultBpjs(baseSalary, allowance)
+
   return {
     id: emp.id,
     nik: emp.nik || '',
@@ -130,8 +144,9 @@ export function mapApiEmployeeToView(emp, idx = 0) {
     managerId: emp.managerId || null,
     managerName: emp.manager?.user?.name || null,
     userRole: emp.user?.role || 'EMPLOYEE',
-    baseSalary: emp.salary?.baseSalary ?? emp.position?.baseSalary ?? 10000000,
-    allowance: emp.salary?.allowance ?? 2000000,
+    baseSalary,
+    allowance,
+    bpjs,
     overtimeRate: emp.salary?.overtimeRate ?? 0,
     bg: AVATAR_COLORS[idx % AVATAR_COLORS.length],
   }
@@ -186,6 +201,10 @@ export function buildEmployeeViewFromForm(
     userRole: form.role,
     baseSalary: Number(form.baseSalary) || 10000000,
     allowance: Number(form.allowance) || 0,
+    bpjs:
+      form.bpjs !== undefined && form.bpjs !== '' && form.bpjs !== null
+        ? Math.max(0, Number(form.bpjs) || 0)
+        : calculateDefaultBpjs(form.baseSalary, form.allowance),
     bg: initialData?.bg || AVATAR_COLORS[index % AVATAR_COLORS.length],
   }
 }

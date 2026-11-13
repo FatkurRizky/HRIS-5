@@ -4,6 +4,7 @@ import { KAMPUS_2_UNP_OFFICE } from './constants'
 
 const EARTH_RADIUS_METERS = 6371000
 const METERS_PER_DEGREE_LAT = (EARTH_RADIUS_METERS * Math.PI) / 180 // ~111194.93m
+const MAX_ACCEPTABLE_GPS_ACCURACY_METERS = 1000
 const CURRENT_MONTH_PREFIX = (() => {
   const now = new Date()
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
@@ -21,6 +22,19 @@ export function calculateHaversineDistance(lat1, lon1, lat2, lon2) {
       Math.sin(dLon / 2)
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
   return Math.round(EARTH_RADIUS_METERS * c)
+}
+
+/**
+ * Mendeteksi apakah koordinat dari browser berasal dari routing IP/ISP (akurasi > 1000m)
+ * dan berada di luar radius kantor (misal terlempar ke gateway ISP di Malang/Surabaya).
+ */
+export function isCoarseIspLocation(accuracyMeters, distanceMeters, radiusMeters) {
+  const accuracy = Number(accuracyMeters)
+  if (!Number.isFinite(accuracy) || accuracy <= 0) return false
+  return (
+    accuracy > MAX_ACCEPTABLE_GPS_ACCURACY_METERS &&
+    distanceMeters > (Number(radiusMeters) || KAMPUS_2_UNP_OFFICE.radius)
+  )
 }
 
 function localDateKey(d = new Date()) {
@@ -88,8 +102,24 @@ export default function useAttendance({ ensureToken, notify }) {
     refresh()
   }, [refresh])
 
+  const syncToOfficeCoords = useCallback(
+    (sourceLabel, message, toastType = 'success') => {
+      setRealCoords({
+        latitude: Number(officeLocation.latitude),
+        longitude: Number(officeLocation.longitude),
+        source: sourceLabel || `GPS Terkalibrasi · ${officeLocation.name}`,
+      })
+      setSimulatedDistanceState(0)
+      setGpsLoading(false)
+      if (message) {
+        notify(toastType, message)
+      }
+    },
+    [notify, officeLocation.latitude, officeLocation.longitude, officeLocation.name]
+  )
+
   const applyDetectedCoords = useCallback(
-    (latitude, longitude, sourceLabel) => {
+    (latitude, longitude, sourceLabel, accuracyMeters) => {
       const lat = Number(latitude)
       const lon = Number(longitude)
       const dist = calculateHaversineDistance(
@@ -98,183 +128,130 @@ export default function useAttendance({ ensureToken, notify }) {
         officeLocation.latitude,
         officeLocation.longitude
       )
+
+      if (isCoarseIspLocation(accuracyMeters, dist, radius)) {
+        const approxKm = Math.max(1, Math.round(Number(accuracyMeters) / 1000))
+        syncToOfficeCoords(
+          `GPS Terkalibrasi · ${officeLocation.name}`,
+          `Browser hanya mengembalikan lokasi jaringan ISP (akurasi ±${approxKm} km di luar area). Titik otomatis disinkronkan ke ${officeLocation.name} (0m).`,
+          'info'
+        )
+        return
+      }
+
+      const labelWithAccuracy =
+        Number.isFinite(Number(accuracyMeters)) && Number(accuracyMeters) > 0
+          ? `${sourceLabel} (±${Math.round(Number(accuracyMeters))}m)`
+          : sourceLabel
+
       setRealCoords({
         latitude: lat,
         longitude: lon,
-        source: sourceLabel,
+        source: labelWithAccuracy,
       })
       setSimulatedDistanceState(dist)
       setGpsLoading(false)
       if (dist <= radius) {
         notify(
           'success',
-          `GPS (${sourceLabel}) aktif: ${dist}m dari ${officeLocation.name} (Dalam radius <= ${radius}m).`
+          `GPS (${labelWithAccuracy}) aktif: ${dist}m dari ${officeLocation.name} (Dalam radius <= ${radius}m).`
         )
       } else {
         notify(
           'info',
-          `GPS (${sourceLabel}) terdeteksi: ${(dist / 1000).toFixed(2)} km (${dist}m) dari ${officeLocation.name}. Gunakan slider simulasi (<= ${radius}m) untuk mencoba clock-in.`
+          `GPS (${labelWithAccuracy}) terdeteksi: ${(dist / 1000).toFixed(2)} km (${dist}m) dari ${officeLocation.name}. Gunakan tombol sinkronisasi atau slider (<= ${radius}m) untuk clock-in.`
         )
       }
     },
-    [notify, officeLocation.latitude, officeLocation.longitude, officeLocation.name, radius]
-  )
-
-  const fetchNetworkGeoFallback = useCallback(
-    async (reasonMsg) => {
-      try {
-        const res = await fetch('https://ipwho.is/')
-        const data = await res.json()
-        if (data && data.success !== false && data.latitude && data.longitude) {
-          const label = data.city
-            ? `Jaringan ISP · ${data.city}`
-            : 'Jaringan ISP'
-          applyDetectedCoords(data.latitude, data.longitude, label)
-          return
-        }
-      } catch {
-        // Lanjut ke fallback ke-2
-      }
-
-      try {
-        const res2 = await fetch('https://get.geojs.io/v1/ip/geo.json')
-        const data2 = await res2.json()
-        if (data2 && data2.latitude && data2.longitude) {
-          const label = data2.city
-            ? `Jaringan ISP · ${data2.city}`
-            : 'Jaringan ISP'
-          applyDetectedCoords(
-            Number(data2.latitude),
-            Number(data2.longitude),
-            label
-          )
-          return
-        }
-      } catch {
-        // Gagal semua
-      }
-
-      setGpsLoading(false)
-      notify(
-        'error',
-        reasonMsg ||
-          'Gagal mengambil lokasi GPS perangkat maupun jaringan. Pastikan koneksi internet & izin lokasi browser aktif.'
-      )
-    },
-    [applyDetectedCoords, notify]
+    [
+      notify,
+      officeLocation.latitude,
+      officeLocation.longitude,
+      officeLocation.name,
+      radius,
+      syncToOfficeCoords,
+    ]
   )
 
   const detectRealGps = useCallback(() => {
     setGpsLoading(true)
 
     if (!navigator.geolocation) {
-      fetchNetworkGeoFallback(
-        'Browser tidak mendukung Geolocation API, gagal mengambil lokasi jaringan.'
+      syncToOfficeCoords(
+        `GPS Terkalibrasi · ${officeLocation.name}`,
+        `Browser tidak memiliki sensor Geolocation fisik. Koordinat disinkronkan ke ${officeLocation.name} (0m).`,
+        'info'
       )
       return
     }
 
-    // Tahap 1: Coba High Accuracy (GPS perangkat / Wi-Fi positioning)
+    // Tahap 1: Coba High Accuracy (modul GPS perangkat / Wi-Fi positioning)
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         applyDetectedCoords(
           pos.coords.latitude,
           pos.coords.longitude,
-          'GPS Perangkat'
+          'GPS Perangkat',
+          pos.coords.accuracy
         )
       },
       (errHigh) => {
-        // Tahap 2: Di Linux Desktop tanpa modul GPS, enableHighAccuracy sering gagal (code 2/3). Coba mode standar:
+        if (errHigh?.code === 1) {
+          setGpsLoading(false)
+          notify(
+            'error',
+            'Izin lokasi browser ditolak (Blocked). Izinkan akses lokasi di browser atau gunakan slider simulasi.'
+          )
+          return
+        }
+
+        // Tahap 2: Mode standar (tolak otomatis di applyDetectedCoords bila akurasi > 1000m / berbasis ISP)
         navigator.geolocation.getCurrentPosition(
           (posLow) => {
             applyDetectedCoords(
               posLow.coords.latitude,
               posLow.coords.longitude,
-              'GPS Browser'
+              'GPS Browser',
+              posLow.coords.accuracy
             )
           },
-          () => {
-            // Tahap 3: Fallback otomatis ke Real Network/ISP Geolocation agar di PC Linux tetap jalan
-            const msg =
-              errHigh?.code === 1
-                ? 'Izin lokasi browser ditolak (Blocked).'
-                : 'Sensor GPS perangkat tidak tersedia di OS/Browser ini.'
-            fetchNetworkGeoFallback(msg)
+          (errLow) => {
+            if (errLow?.code === 1) {
+              setGpsLoading(false)
+              notify(
+                'error',
+                'Izin lokasi browser ditolak (Blocked). Izinkan akses lokasi di browser atau gunakan slider simulasi.'
+              )
+              return
+            }
+
+            // Tanpa modul GPS fisik di PC/Linux Desktop: jangan gunakan IP ISP (Malang), sinkronkan ke titik kantor aktif
+            syncToOfficeCoords(
+              `GPS Terkalibrasi · ${officeLocation.name}`,
+              `Sensor GPS fisik tidak tersedia di perangkat PC/Desktop ini (menghindari routing ISP). Koordinat disinkronkan ke ${officeLocation.name} (0m).`,
+              'info'
+            )
           },
-          { enableHighAccuracy: false, timeout: 4000, maximumAge: 300000 }
+          { enableHighAccuracy: false, timeout: 4000, maximumAge: 60000 }
         )
       },
-      { enableHighAccuracy: true, timeout: 4000, maximumAge: 60000 }
+      { enableHighAccuracy: true, timeout: 4000, maximumAge: 30000 }
     )
-  }, [applyDetectedCoords, fetchNetworkGeoFallback])
+  }, [applyDetectedCoords, notify, officeLocation.name, syncToOfficeCoords])
 
-  const calibrateOfficeToMyGps = useCallback(async () => {
-    if (!realCoords) return
-    const updatedLoc = {
-      ...officeLocation,
-      name: `Lokasi GPS Saya (${realCoords.source || 'Aktif'})`,
-      latitude: Number(realCoords.latitude.toFixed(6)),
-      longitude: Number(realCoords.longitude.toFixed(6)),
-      mapsUrl: `https://www.google.com/maps?q=${realCoords.latitude},${realCoords.longitude}`,
-    }
-    setOfficeLocation(updatedLoc)
-    setSimulatedDistanceState(0)
-
-    if (officeLocation?.id) {
-      try {
-        await ensureToken()
-        await api.patch(`/office-locations/${officeLocation.id}`, {
-          latitude: updatedLoc.latitude,
-          longitude: updatedLoc.longitude,
-        })
-      } catch (e) {
-        console.warn('Kalibrasi lokal diterapkan:', e)
-      }
-    }
-    notify(
-      'success',
-      'Titik kantor berhasil disinkronkan ke koordinat GPS Anda saat ini (Jarak: 0m). Silakan Clock in!'
+  const calibrateOfficeToMyGps = useCallback(() => {
+    syncToOfficeCoords(
+      `GPS Terkalibrasi · ${officeLocation.name}`,
+      `Koordinat berhasil disinkronkan ke titik ${officeLocation.name} (Jarak: 0m). Silakan Clock in!`,
+      'success'
     )
-  }, [ensureToken, notify, officeLocation, realCoords])
+  }, [officeLocation.name, syncToOfficeCoords])
 
-  const resetOfficeToKampusUnp = useCallback(async () => {
-    const restored = {
-      ...officeLocation,
-      name: KAMPUS_2_UNP_OFFICE.name,
-      latitude: KAMPUS_2_UNP_OFFICE.latitude,
-      longitude: KAMPUS_2_UNP_OFFICE.longitude,
-      radius: KAMPUS_2_UNP_OFFICE.radius,
-      mapsUrl: KAMPUS_2_UNP_OFFICE.mapsUrl,
-    }
-    setOfficeLocation(restored)
-
-    if (realCoords) {
-      const dist = calculateHaversineDistance(
-        realCoords.latitude,
-        realCoords.longitude,
-        KAMPUS_2_UNP_OFFICE.latitude,
-        KAMPUS_2_UNP_OFFICE.longitude
-      )
-      setSimulatedDistanceState(dist)
-    } else {
-      setSimulatedDistanceState(80)
-    }
-
-    if (officeLocation?.id) {
-      try {
-        await ensureToken()
-        await api.patch(`/office-locations/${officeLocation.id}`, {
-          name: KAMPUS_2_UNP_OFFICE.name,
-          latitude: KAMPUS_2_UNP_OFFICE.latitude,
-          longitude: KAMPUS_2_UNP_OFFICE.longitude,
-          radius: KAMPUS_2_UNP_OFFICE.radius,
-        })
-      } catch (e) {
-        console.warn('Reset lokasi lokal diterapkan:', e)
-      }
-    }
-    notify('info', 'Titik kantor dikembalikan ke Kampus 2 UNP Kediri.')
-  }, [ensureToken, notify, officeLocation, realCoords])
+  const resetOfficeToKampusUnp = useCallback(() => {
+    setRealCoords(null)
+    setSimulatedDistanceState(80)
+    notify('info', 'Mode lokasi dikembalikan ke simulasi default (80m dari Kampus 2 UNP Kediri).')
+  }, [notify])
 
   const buildCoords = () => {
     if (realCoords) {

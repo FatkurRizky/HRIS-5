@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   isLocalEmployeeId,
+  calculateDefaultBpjs,
   mapApiEmployeeToView,
   buildEmployeeViewFromForm,
   wouldCreateCircularHierarchy,
@@ -117,5 +118,18 @@ describe('employeeUtils', () => {
     expect(groups.leaders).toHaveLength(1)
     expect(groups.leaders[0].subordinates.map((s) => s.id)).toEqual(['e1'])
     expect(groups.unassigned.map((u) => u.id)).toEqual(['e2'])
+  })
+
+  it('calculates default 3% BPJS and preserves custom BPJS in employee view', () => {
+    expect(calculateDefaultBpjs(10000000, 2000000)).toBe(360000)
+
+    const mappedCustom = mapApiEmployeeToView({
+      id: 'uuid-2',
+      status: 'TETAP',
+      user: { name: 'Bima', email: 'bima@kerabat.id', role: 'EMPLOYEE' },
+      salary: { baseSalary: 10000000, allowance: 2500000, bpjs: 225000 },
+    })
+    expect(mappedCustom.allowance).toBe(2500000)
+    expect(mappedCustom.bpjs).toBe(225000)
   })
 })

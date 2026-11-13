@@ -114,16 +114,16 @@ export default function GeofenceRadarCard({
                     : 'bg-[#c44d27] hover:bg-[#ad411f]'
                 }`}
               >
-                Set Titik Kantor ke GPS Saya
+                Sinkronkan ke Titik Kantor (0m)
               </button>
             )}
-            {isCustomCalibrated && resetOfficeToKampusUnp && (
+            {(realCoords || isCustomCalibrated) && resetOfficeToKampusUnp && (
               <button
                 type="button"
                 onClick={resetOfficeToKampusUnp}
                 className="px-2.5 py-1 rounded-lg border border-stone-300 bg-white hover:bg-stone-100 font-bold text-stone-700 transition cursor-pointer"
               >
-                Reset ke Kampus 2 UNP
+                Reset ke Mode Simulasi
               </button>
             )}
           </div>

@@ -157,6 +157,7 @@ model Salary {
   baseSalary   Int
   allowance    Int      @default(0)
   overtimeRate Int      @default(0)
+  bpjs         Int?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 }

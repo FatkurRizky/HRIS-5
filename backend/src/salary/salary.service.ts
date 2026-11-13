@@ -34,12 +34,13 @@ export class SalaryService {
       throw new NotFoundException('Profil karyawan belum terdaftar');
     }
 
-    if (!employee.salary) {
+      if (!employee.salary) {
       return {
         employeeId: employee.id,
         baseSalary: employee.position?.baseSalary ?? 0,
         allowance: 0,
         overtimeRate: 0,
+        bpjs: null,
       };
     }
 
@@ -84,12 +85,14 @@ export class SalaryService {
         ...(dto.overtimeRate !== undefined
           ? { overtimeRate: dto.overtimeRate }
           : {}),
+        ...(dto.bpjs !== undefined ? { bpjs: dto.bpjs } : {}),
       },
       create: {
         employeeId,
         baseSalary: dto.baseSalary,
         allowance: dto.allowance ?? 0,
         overtimeRate: dto.overtimeRate ?? 0,
+        bpjs: dto.bpjs ?? null,
       },
     });
   }

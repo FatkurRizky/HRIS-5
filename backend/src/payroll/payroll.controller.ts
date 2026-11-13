@@ -17,6 +17,7 @@ import { Roles } from '../auth/roles.decorator.js';
 import { RolesGuard } from '../auth/roles.guard.js';
 import { GeneratePayrollDto } from './dto/generate-payroll.dto.js';
 import { RevisePayrollDto } from './dto/revise-payroll.dto.js';
+import { UpdatePayrollDto } from './dto/update-payroll.dto.js';
 import { PayrollService } from './payroll.service.js';
 
 @UseGuards(AuthGuard('jwt'), RolesGuard)
@@ -120,6 +121,16 @@ export class PayrollController {
     @Request() req: { user: { id: string; role: Role } },
   ) {
     return this.payrollService.findOne(id, req.user.id, req.user.role);
+  }
+
+  @Roles('HR', 'SUPER_ADMIN')
+  @Patch(':id')
+  updatePayroll(
+    @Param('id') id: string,
+    @Body() dto: UpdatePayrollDto,
+    @Request() req: { user?: { id: string; email?: string } },
+  ) {
+    return this.payrollService.updatePayroll(id, dto, req.user);
   }
 
   @Roles('HR', 'SUPER_ADMIN')

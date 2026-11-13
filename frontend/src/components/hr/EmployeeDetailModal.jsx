@@ -112,6 +112,19 @@ export default function EmployeeDetailModal({ employee, onClose, onEdit }) {
                 {formatRupiah(employee.allowance ?? 2000000)}
               </div>
             </div>
+            <div className="col-span-2">
+              <div className="text-stone-400 text-[11px]">Potongan BPJS</div>
+              <div className="font-bold text-[#c44d27] mt-0.5">
+                {formatRupiah(
+                  employee.bpjs ??
+                    Math.round(
+                      ((employee.baseSalary ?? 10000000) +
+                        (employee.allowance ?? 2000000)) *
+                        0.03
+                    )
+                )}
+              </div>
+            </div>
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-2">
