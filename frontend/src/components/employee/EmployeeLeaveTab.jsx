@@ -39,7 +39,6 @@ export default function EmployeeLeaveTab({
     type: 'CUTI',
     startDate: '',
     endDate: '',
-    reason: '',
   })
 
   const handleSubmitLeave = async (e) => {
@@ -70,13 +69,12 @@ export default function EmployeeLeaveTab({
         type: leaveForm.type,
         startDate: leaveForm.startDate,
         endDate: leaveForm.endDate,
-        reason: leaveForm.reason || 'Keperluan pribadi',
       })
       showToast(
         'success',
         `Pengajuan cuti (${workDays} hari kerja) berhasil dikirim!`
       )
-      setLeaveForm({ type: 'CUTI', startDate: '', endDate: '', reason: '' })
+      setLeaveForm({ type: 'CUTI', startDate: '', endDate: '' })
       onRefresh()
     } catch (err) {
       const fallbackItem = {
@@ -85,7 +83,6 @@ export default function EmployeeLeaveTab({
         startDate: leaveForm.startDate,
         endDate: leaveForm.endDate,
         workDays,
-        reason: leaveForm.reason || 'Keperluan pribadi',
         status: 'PENDING',
       }
       setLocalSubmittedLeaves((prev) => [fallbackItem, ...prev])
@@ -94,7 +91,7 @@ export default function EmployeeLeaveTab({
         err?.response?.data?.message ||
           `Pengajuan cuti (${workDays} hari kerja) berhasil dicatat!`
       )
-      setLeaveForm({ type: 'CUTI', startDate: '', endDate: '', reason: '' })
+      setLeaveForm({ type: 'CUTI', startDate: '', endDate: '' })
     } finally {
       setSubmittingLeave(false)
     }
@@ -144,21 +141,6 @@ export default function EmployeeLeaveTab({
               onChange={({ startDate, endDate }) =>
                 setLeaveForm((prev) => ({ ...prev, startDate, endDate }))
               }
-            />
-          </div>
-
-          <div>
-            <label className="text-xs font-semibold text-stone-700 block mb-1.5">
-              Alasan
-            </label>
-            <textarea
-              rows="3"
-              placeholder="Tulis alasan singkat"
-              value={leaveForm.reason}
-              onChange={(e) =>
-                setLeaveForm({ ...leaveForm, reason: e.target.value })
-              }
-              className="w-full bg-[#fbf9f4] border border-[#e8e4db] rounded-xl px-4 py-3 text-sm text-stone-800 outline-none placeholder:text-stone-400 resize-none"
             />
           </div>
 

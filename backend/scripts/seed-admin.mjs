@@ -86,6 +86,19 @@ async function main() {
     },
   });
 
+  // Lokasi acuan pengujian artikel STAINS: Kampus 2 UNP Kediri, radius 200 m
+  await prisma.officeLocation.upsert({
+    where: { name: 'Kampus 2 UNP Kediri' },
+    update: {},
+    create: {
+      name: 'Kampus 2 UNP Kediri',
+      latitude: -7.8036003,
+      longitude: 112.005465,
+      radius: 200,
+      isActive: true,
+    },
+  });
+
   // 1. Demo SuperAdmin
   const adminUser = await prisma.user.upsert({
     where: { email: 'admin@kerabat.id' },
