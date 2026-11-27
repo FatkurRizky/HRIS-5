@@ -293,7 +293,7 @@ export default function useAttendance({ ensureToken, notify }) {
     }
   }
 
-  const clockOut = async () => {
+  const clockOut = async (options = {}) => {
     if (!isWithinGeofence) {
       notify(
         'error',
@@ -304,7 +304,11 @@ export default function useAttendance({ ensureToken, notify }) {
     setLoading(true)
     try {
       await ensureToken()
-      const res = await api.post('/attendance/clock-out', buildCoords())
+      const payload = { ...buildCoords() }
+      if (options?.simulateOvertimeMinutes > 0) {
+        payload.simulateOvertimeMinutes = options.simulateOvertimeMinutes
+      }
+      const res = await api.post('/attendance/clock-out', payload)
       notify('success', res.data?.message || 'Clock out berhasil dicatat!')
     } catch (err) {
       notify('error', extractApiError(err, 'Clock out gagal. Coba lagi.'))

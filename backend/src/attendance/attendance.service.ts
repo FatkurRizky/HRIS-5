@@ -334,6 +334,9 @@ export class AttendanceService {
     ) {
       overtimeMinutes = (wibHours - WORK_END_HOUR) * 60 + wibMinutes;
     }
+    if (dto.simulateOvertimeMinutes && dto.simulateOvertimeMinutes > 0) {
+      overtimeMinutes = Math.max(overtimeMinutes, dto.simulateOvertimeMinutes);
+    }
 
     const updated = await this.prisma.attendance.update({
       where: { id: existing.id },
@@ -359,8 +362,12 @@ export class AttendanceService {
       level: 'INFO',
     });
 
+    const overtimeHours = Math.floor(overtimeMinutes / 60);
     return {
-      message: 'Clock-out berhasil dicatat',
+      message:
+        overtimeHours > 0
+          ? `Clock-out berhasil dicatat (Lembur ${overtimeHours} jam)`
+          : 'Clock-out berhasil dicatat',
       distanceMeters,
       officeName: officeLabel,
       attendance: updated,

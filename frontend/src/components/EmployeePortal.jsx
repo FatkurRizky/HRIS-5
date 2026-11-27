@@ -20,6 +20,7 @@ export default function EmployeePortal({ currentUser, onLogout }) {
   const [activeTab, setActiveTab] = useState('absen')
   const [employeeProfile, setEmployeeProfile] = useState(null)
   const [leavesData, setLeavesData] = useState({ leaveQuota: 12, requests: [] })
+  const [simulateOvertime, setSimulateOvertime] = useState(false)
 
   const { currentTime, currentDateStr } = useLiveClock()
   const { toast, showToast } = useToast()
@@ -164,7 +165,11 @@ export default function EmployeePortal({ currentUser, onLogout }) {
                 </button>
 
                 <button
-                  onClick={handleClockOut}
+                  onClick={() =>
+                    handleClockOut({
+                      simulateOvertimeMinutes: simulateOvertime ? 120 : 0,
+                    })
+                  }
                   disabled={
                     clockActionLoading ||
                     !todayAttendance?.clockIn ||
@@ -182,8 +187,19 @@ export default function EmployeePortal({ currentUser, onLogout }) {
                 </button>
               </div>
 
-              {todayAttendance?.clockIn && (
-                <div className="mt-3 flex justify-end">
+              <div className="mt-3 flex items-center justify-between gap-3 flex-wrap">
+                <label className="inline-flex items-center gap-2 text-[11px] font-medium text-orange-100 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={simulateOvertime}
+                    onChange={(e) => setSimulateOvertime(e.target.checked)}
+                    disabled={clockActionLoading || !!todayAttendance?.clockOut}
+                    className="accent-[#e6a147] rounded cursor-pointer disabled:opacity-50"
+                  />
+                  <span>Simulasi lembur (+2 jam saat Clock out)</span>
+                </label>
+
+                {todayAttendance?.clockIn && (
                   <button
                     onClick={handleResetToday}
                     disabled={clockActionLoading}
@@ -191,8 +207,8 @@ export default function EmployeePortal({ currentUser, onLogout }) {
                   >
                     Ulangi / Reset Absen Hari Ini (Mode Demo)
                   </button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
 
             {/* 3 METRICS ROW */}

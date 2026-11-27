@@ -1,4 +1,4 @@
-import { IsNumber, IsOptional, Max, Min } from 'class-validator';
+import { IsInt, IsNumber, IsOptional, Max, Min } from 'class-validator';
 
 export class ClockAttendanceDto {
   @IsOptional()
@@ -24,4 +24,10 @@ export class ClockAttendanceDto {
   @Min(-180)
   @Max(180)
   long?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(480)
+  simulateOvertimeMinutes?: number;
 }

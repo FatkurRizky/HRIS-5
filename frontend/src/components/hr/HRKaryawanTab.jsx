@@ -56,7 +56,6 @@ export default function HRKaryawanTab({
         emp.name.toLowerCase().includes(q) ||
         emp.dept.toLowerCase().includes(q) ||
         emp.role.toLowerCase().includes(q) ||
-        (emp.nik && emp.nik.toLowerCase().includes(q)) ||
         (emp.email && emp.email.toLowerCase().includes(q)) ||
         (emp.phone && emp.phone.toLowerCase().includes(q))
       )
@@ -222,7 +221,7 @@ export default function HRKaryawanTab({
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Cari nama, NIK, email, telepon, jabatan, atau departemen"
+                    placeholder="Cari nama, email, telepon, jabatan, atau departemen"
                     className="w-full bg-[#f4f3ef] border border-stone-200 rounded-xl pl-10 pr-4 py-2.5 text-xs text-stone-800 outline-none focus:border-[#0f3832]"
                   />
                 </div>
@@ -256,7 +255,7 @@ export default function HRKaryawanTab({
                 <table className="w-full text-left text-xs">
                   <thead className="text-stone-500 font-semibold text-[11px] border-b border-stone-100">
                     <tr>
-                      <th className="py-3 px-4">Nama &amp; NIK</th>
+                      <th className="py-3 px-4">Nama</th>
                       <th className="py-3 px-3">Jabatan &amp; Divisi</th>
                       <th className="py-3 px-3">Kontrak Kerja</th>
                       <th className="py-3 px-4 text-right">Aksi</th>
@@ -289,7 +288,6 @@ export default function HRKaryawanTab({
                               {row.name}
                             </div>
                             <div className="text-[10px] text-stone-400">
-                              {row.nik ? `${row.nik} · ` : ''}
                               {row.email}
                             </div>
                           </div>

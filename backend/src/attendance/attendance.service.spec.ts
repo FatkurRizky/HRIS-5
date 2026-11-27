@@ -175,6 +175,39 @@ describe('AttendanceService (Timezone & Late Handling)', () => {
       expect(result.attendance.overtimeMinutes).toBe(0);
     });
 
+    it('should apply simulateOvertimeMinutes when provided on clockOut', async () => {
+      prismaMock.employee.findUnique.mockResolvedValue({ id: 'emp-1', userId: 'user-1' });
+      prismaMock.officeLocation.findMany.mockResolvedValue([
+        {
+          id: 'office-1',
+          name: 'Kantor',
+          latitude: -7.8036003,
+          longitude: 112.005465,
+          radius: 200,
+          isActive: true,
+        },
+      ]);
+      prismaMock.attendance.findUnique.mockResolvedValue({
+        id: 'att-1',
+        employeeId: 'emp-1',
+        clockIn: new Date(),
+        clockOut: null,
+      });
+      prismaMock.attendance.update.mockImplementation((args) => Promise.resolve(args.data));
+      prismaMock.payrollRecord.findUnique.mockResolvedValue(null);
+
+      vi.spyOn(service, 'getWibDate').mockReturnValue(new Date('2026-10-31T14:00:00'));
+
+      const result = await service.clockOut('user-1', {
+        latitude: -7.8036003,
+        longitude: 112.005465,
+        simulateOvertimeMinutes: 120,
+      });
+
+      expect(result.attendance.overtimeMinutes).toBe(120);
+      expect(result.message).toContain('Lembur 2 jam');
+    });
+
     it('should NOT update payroll record if its status is APPROVED or PAID', async () => {
       prismaMock.employee.findUnique.mockResolvedValue({ id: 'emp-1', userId: 'user-1' });
       prismaMock.officeLocation.findMany.mockResolvedValue([

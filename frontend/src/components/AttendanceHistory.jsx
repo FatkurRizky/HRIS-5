@@ -34,6 +34,11 @@ export default function AttendanceHistory({ records, limit = 15 }) {
                 <div className="font-bold text-stone-800">{formatAttendanceDate(rec.date)}</div>
                 <div className="text-stone-500 mt-0.5">
                   Masuk {formatClockTime(rec.clockIn)} · Pulang {formatClockTime(rec.clockOut)}
+                  {rec.overtimeMinutes >= 60 && (
+                    <span className="text-[#c44d27] font-semibold">
+                      {' '}· Lembur {Math.floor(rec.overtimeMinutes / 60)} jam
+                    </span>
+                  )}
                 </div>
               </div>
               <span className={`px-2.5 py-0.5 rounded-full font-semibold text-[11px] ${badge}`}>{label}</span>
