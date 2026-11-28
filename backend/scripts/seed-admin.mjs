@@ -73,16 +73,16 @@ async function main() {
     },
   });
 
-  // Master Lokasi Kantor (Radius 50m)
+  // Master Lokasi Kantor cadangan (nonaktif agar geofence aktif tunggal: Kampus 2 UNP Kediri 200m)
   await prisma.officeLocation.upsert({
     where: { name: 'Kantor Pusat Kerabat Digital' },
-    update: {},
+    update: { isActive: false },
     create: {
       name: 'Kantor Pusat Kerabat Digital',
       latitude: -7.8166,
       longitude: 112.0114,
       radius: 50,
-      isActive: true,
+      isActive: false,
     },
   });
 
